@@ -1,5 +1,5 @@
 // Автоопределение адреса WebSocket-сервера (wss:// на продакшене, ws:// локально и в LAN)
-export const DEFAULT_RENDER_WS = 'wss://tormoz52-server.onrender.com';
+export const DEFAULT_RENDER_WS = 'wss://tormoz52.onrender.com';
 
 export function resolveDefaultServerUrl(savedUrl = '') {
   const saved = String(savedUrl || '').trim();
