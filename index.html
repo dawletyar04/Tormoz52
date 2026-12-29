@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Тормоз 52</title>
+  <meta name="theme-color" content="#ffd41f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="tormoz52-ws" content="wss://tormoz52-server.onrender.com" />
+  <link rel="icon" href="./src/assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles/main.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="in-menu">
+  <div id="app">
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- Красная виньетка по краям в режиме Дуэли (в стиле Clash Royale) -->
+    <div id="duel-vignette" class="duel-vignette"></div>
+
+    <!-- Пот на глазах в Дуэли (капли + лёгкая пелена, появляется каждые 10 сек) -->
+    <div id="sweat-overlay" class="sweat-overlay hidden" aria-hidden="true">
+      <div class="sweat-drop d1"></div>
+      <div class="sweat-drop d2"></div>
+      <div class="sweat-drop d3"></div>
+    </div>
+
+    <!-- Быстрый взмах салфетки при вытирании -->
+    <div id="wipe-flash" class="wipe-flash hidden" aria-hidden="true"></div>
+
+    <!-- Рандомная иконка глаза без слов на левой или правой стороне -->
+    <button id="btn-wipe" class="wipe-btn hidden" type="button" aria-label="Потереть глаза" title="W / Пробел">
+      <span class="wipe-icon">👁</span>
+    </button>
+
+    <!-- 2-секундный жёлтый переход к Дуэли (слева силуэт, справа имя игрока) -->
+    <div id="duel-intro" class="duel-intro hidden" aria-hidden="true">
+      <div class="duel-intro-half duel-intro-left">
+        <svg viewBox="0 0 320 420" class="duel-silhouette" xmlns="http://www.w3.org/2000/svg">
+          <path d="M98 122 C98 76, 128 48, 160 48 C192 48, 222 76, 222 122 L248 128 C258 131, 258 144, 246 146 L216 149 C215 178, 204 204, 188 219 C228 232, 272 266, 286 330 L300 420 L20 420 L34 330 C48 266, 92 232, 132 219 C116 204, 105 178, 104 149 L74 146 C62 144, 62 131, 72 128 Z" fill="#111111" />
+          <path d="M136 218 L160 278 L184 218 L172 218 L160 248 L148 218 Z" fill="#f6c90e" opacity="0.9" />
+          <ellipse cx="144" cy="162" rx="7" ry="4" fill="#f6c90e" />
+          <ellipse cx="176" cy="162" rx="7" ry="4" fill="#f6c90e" />
+        </svg>
+      </div>
+      <div class="duel-intro-half duel-intro-right">
+        <span id="duel-intro-kicker" class="duel-intro-kicker">ДУЭЛЯНТ 1</span>
+        <div id="duel-intro-name" class="duel-intro-name">ВЫ</div>
+        <div class="duel-intro-sub">ТОРМОЗ 52 · ДУЭЛЬ</div>
+      </div>
+    </div>
+
+    <!-- Верхняя панель во время матча -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>ТОРМОЗ 52</span>
+      </div>
+
+      <div id="opponents-bar" class="opponents-bar"></div>
+
+      <div id="spectator-pill" class="spectator-pill hidden">
+        👁 Режим наблюдателя (только просмотр)
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-menu" class="chip-btn" type="button" title="Главное меню">🏠 Меню</button>
+        <button id="btn-bump-lamp" class="chip-btn" type="button" title="Толкнуть лампу (1 раз за матч)">💡</button>
+        <button id="btn-sound" class="chip-btn" type="button" title="Включить/выключить звук">🔊</button>
+        <button id="btn-restart" class="chip-btn" type="button" title="Начать заново">↻</button>
+        <button id="btn-settings" class="chip-btn" type="button">⚙</button>
+      </div>
+    </header>
+
+    <!-- Таймеры Дуэли -->
+    <div id="duel-hud" class="duel-hud hidden">
+      <div class="duel-clock" id="duel-clock">01:00</div>
+      <div class="turn-bar-wrap">
+        <div id="turn-bar-fill" class="turn-bar-fill"></div>
+      </div>
+      <div id="turn-clock-text" class="turn-clock-text">7с</div>
+    </div>
+
+    <!-- Короткие уведомления -->
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- Настройки графики -->
+    <aside id="settings-panel" class="panel hidden" aria-label="Настройки графики">
+      <div class="panel-header">
+        <span>Качество графики</span>
+        <button id="btn-close-settings" class="icon-btn" type="button" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div class="quality-grid" id="quality-buttons">
+        <button class="q-btn" data-quality="auto" type="button">Авто</button>
+        <button class="q-btn" data-quality="low" type="button">Низкое</button>
+        <button class="q-btn" data-quality="medium" type="button">Среднее</button>
+        <button class="q-btn" data-quality="high" type="button">Высокое</button>
+      </div>
+
+      <div class="ambient-toggle-row">
+        <span>Атмосфера стола</span>
+        <button id="btn-ambient-toggle" class="q-btn" type="button">Вкл</button>
+      </div>
+      <div class="ambient-toggle-row">
+        <span>Подсказка суммы («9 из 14»)</span>
+        <button id="btn-sum-hint-toggle" class="q-btn" type="button">Вкл</button>
+      </div>
+
+      <div class="meta-info">
+        <div class="meta-row"><span>Профиль:</span><strong id="meta-profile">—</strong></div>
+        <div class="meta-row"><span>DPR:</span><strong id="meta-dpr">—</strong></div>
+        <div class="meta-row"><span>Эффекты:</span><strong id="meta-fx">—</strong></div>
+        <div class="meta-row"><span>FPS:</span><strong id="meta-fps">—</strong></div>
+      </div>
+    </aside>
+
+    <!-- Всплывающий смайлик игрока -->
+    <div id="fx-vignette" class="fx-vignette" aria-hidden="true"></div>
+    <div id="intercept-countdown" class="intercept-countdown hidden" aria-hidden="true">1</div>
+    <div id="tut-pill" class="tut-pill hidden" role="status">
+      <span id="tut-text"></span>
+      <button id="btn-tut-ok" class="tut-btn" type="button">Понятно</button>
+      <button id="btn-tut-skip" class="tut-skip" type="button" aria-label="Закрыть обучение">✕</button>
+    </div>
+    <div id="fx-toast" class="fx-toast hidden" aria-hidden="true"></div>
+    <div id="my-reaction-burst" class="my-reaction-burst hidden" aria-hidden="true"></div>
+
+    <!-- Нижняя панель хода игрока -->
+    <footer id="action-bar" class="action-bar">
+      <div id="reaction-wrap" class="reaction-wrap">
+        <div id="reaction-picker" class="reaction-picker hidden" role="menu" aria-label="Реакции и эмоции лица">
+          <div id="picker-stickers-row" class="picker-row"></div>
+          <div id="picker-faces-row" class="picker-row face-row"></div>
+        </div>
+        <button id="btn-react" class="react-btn" type="button" title="Реакции и эмоции лица">😊</button>
+      </div>
+      <div id="sum-badge" class="sum-badge">Загрузка...</div>
+      <div class="action-buttons">
+        <button id="btn-play" class="act-btn primary" type="button" disabled>Сыграть</button>
+        <button id="btn-brake" class="act-btn brake hidden" type="button" title="Раз за матч: перевести атаку на следующего">🛑 Стоп-кран</button>
+        <button id="btn-take" class="act-btn danger" type="button" disabled>Забрать</button>
+      </div>
+    </footer>
+
+    <!-- Выбор после выхода без карт -->
+    <div id="spectate-modal" class="result-modal hidden">
+      <div class="result-card">
+        <h2>Вы вышли из-за стола!</h2>
+        <p>У вас закончились карты. Вы можете досмотреть партию до конца как наблюдатель (без чата и действий) или сразу начать новую игру.</p>
+        <div class="result-actions">
+          <button id="btn-spectate-watch" class="act-btn primary" type="button">👁 Смотреть до конца</button>
+          <button id="btn-spectate-leave" class="act-btn" type="button">Новая игра</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- НОВОЕ ЖЁЛТОЕ ГЛАВНОЕ МЕНЮ (2 половины: персонаж слева, действия справа) -->
+    <section id="main-menu" class="yellow-menu" aria-label="Главное меню">
+      <!-- Левая половина: живой персонаж + вкладки кастомизации -->
+      <div class="ym-half ym-left">
+        <div id="menu-avatar-wrap" class="ym-avatar-wrap"></div>
+
+        <div class="ym-custom-card">
+          <div class="ym-tabs">
+            <button class="ym-tab active" data-ctab="look" type="button">Персонаж</button>
+            <button class="ym-tab" data-ctab="stickers" type="button">Смайлики</button>
+            <button class="ym-tab" data-ctab="faces" type="button">Лица</button>
+          </div>
+          <div id="ym-custom-body" class="ym-custom-body"></div>
+        </div>
+      </div>
+
+      <!-- Правая половина: название, баланс и кнопки меню -->
+      <div class="ym-half ym-right">
+        <div class="ym-status-row">
+          <span class="ym-pill">🪙 <strong id="menu-coins">220</strong></span>
+          <span class="ym-pill">Ур. <strong id="menu-level">1</strong></span>
+          <span id="menu-prime-badge" class="ym-pill prime hidden">👑 PRIME</span>
+          <button id="btn-daily" class="ym-daily-btn" type="button">🎁 +100</button>
+        </div>
+
+        <div class="ym-kicker">КАРТОЧНАЯ МАТЕМАТИКА</div>
+        <h1 class="ym-title">ТОРМОЗ 52</h1>
+
+        <div class="ym-actions">
+          <button id="btn-menu-play" class="ym-btn dark" type="button">▶ Играть</button>
+          <button id="btn-menu-duel" class="ym-btn red" type="button">⚡ Дуэль 1 на 1</button>
+          <div class="ym-actions-grid">
+            <button id="btn-menu-quick-online" class="ym-btn dark" type="button">🌍 Играть онлайн</button>
+            <button id="btn-menu-online" class="ym-btn outline" type="button">🔑 Комната</button>
+          </div>
+          <div class="ym-actions-grid">
+            <button id="btn-menu-shop" class="ym-btn outline" type="button">🛒 Магазин</button>
+            <button id="btn-menu-settings" class="ym-btn outline" type="button">⚙ Настройки</button>
+          </div>
+          <div class="ym-actions-grid">
+            <button id="btn-menu-profile" class="ym-btn link" type="button">👤 Профиль</button>
+            <button id="btn-menu-rules" class="ym-btn link" type="button">📖 Правила</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Модалка кратких правил для новичков -->
+    <div id="rules-modal" class="result-modal meta-modal hidden">
+      <div class="result-card meta-card" style="text-align:left;">
+        <div class="modal-head">
+          <h2>📖 Как играть в «Тормоз 52»</h2>
+          <button id="btn-close-rules" class="icon-btn" type="button">✕</button>
+        </div>
+        <div class="rules-list" style="display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.45;color:var(--text);">
+          <div><strong>1. Старт:</strong> 52 карты раздаются по 13 на руки. Первым ходит тот, у кого <strong>A♥</strong>.</div>
+          <div><strong>2. Очки карт:</strong> <code>2–10</code> по номиналу, <code>J = 2</code>, <code>Q = 3</code>, <code>K = 4</code>, <code>A = 11</code>. Козырей нет.</div>
+          <div><strong>3. Атака и защита:</strong> атакующий кидает 1+ карт <strong>одного ранга</strong>, но <strong>не больше, чем карт у следующего игрока</strong>. Защитник закрывает их <strong>ровно той же суммой</strong> (или забирает стол). 2+ карты одной — <strong>🎯 Снайпер</strong>!</div>
+          <div><strong>4. Перехват 1-2-3:</strong> третий по кругу может перехватить стол, если успеет закрыть сумму быстрее второго.</div>
+          <div><strong>🛑 Стоп-кран:</strong> раз за матч защитник переводит атаку на следующего игрока (пока в игре трое или больше).</div>
+          <div><strong>5. Дуэль и награды:</strong> последние 2 получают по 5 закрытых карт (<code>60с</code> / <code>7с</code>, пропуск = стол + <code>+1</code>). Первым атакует тот, у кого больше карт. Награды по местам: <strong>1-е: 60</strong>, <strong>2-е: 35</strong>, <strong>3-е: 15</strong>, <strong>4-е: 0 🪙</strong>.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модалка профиля -->
+    <div id="profile-modal" class="result-modal meta-modal hidden">
+      <div class="result-card meta-card">
+        <div class="modal-head">
+          <h2>👤 Профиль</h2>
+          <button id="btn-close-profile" class="icon-btn" type="button">✕</button>
+        </div>
+        <div class="profile-nick-row">
+          <input id="profile-nick-input" class="nick-input" type="text" maxlength="14" placeholder="Твой ник" />
+          <button id="btn-save-nick" class="act-btn primary" type="button">Сохранить</button>
+        </div>
+        <div class="xp-box">
+          <div class="xp-head">
+            <span>Уровень <strong id="prof-level">1</strong></span>
+            <span id="prof-xp-text">0 / 100 XP</span>
+          </div>
+          <div class="xp-track"><div id="prof-xp-fill" class="xp-fill"></div></div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-tile"><strong id="stat-matches">0</strong><span>Матчей</span></div>
+          <div class="stat-tile"><strong id="stat-wins">0</strong><span>Побед</span></div>
+          <div class="stat-tile"><strong id="stat-duel-wins">0</strong><span>Дуэлей</span></div>
+          <div class="stat-tile"><strong id="stat-streak">0</strong><span>Серия</span></div>
+        </div>
+        <div class="prof-section">
+          <div class="prof-section-title">📋 Ежедневные задания</div>
+          <div id="prof-quests" class="prof-quests"></div>
+        </div>
+        <div class="prof-section">
+          <div class="prof-section-title">🏆 Достижения</div>
+          <div id="prof-achievements" class="prof-quests"></div>
+        </div>
+        <div class="prof-section">
+          <div class="prof-section-title">🕒 Последние матчи</div>
+          <div id="prof-history" class="prof-history"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Расширенный магазин (Рубашки / Эмоции лица / Стикеры / Prime) -->
+    <div id="shop-modal" class="result-modal meta-modal hidden">
+      <div class="result-card meta-card shop-wide">
+        <div class="modal-head">
+          <h2>🛒 Магазин</h2>
+          <span class="menu-coin-pill">🪙 <strong id="shop-coins">220</strong></span>
+          <button id="btn-close-shop" class="icon-btn" type="button">✕</button>
+        </div>
+        <div class="shop-tabs">
+          <button class="shop-tab active" data-stab="backs" type="button">Рубашки</button>
+          <button class="shop-tab" data-stab="tables" type="button">Столы</button>
+          <button class="shop-tab" data-stab="faces" type="button">Эмоции</button>
+          <button class="shop-tab" data-stab="stickers" type="button">Стикеры</button>
+          <button class="shop-tab prime" data-stab="prime" type="button">👑 Prime</button>
+        </div>
+        <div id="shop-grid" class="shop-grid"></div>
+        <p id="shop-msg" class="shop-msg"></p>
+      </div>
+    </div>
+
+    <!-- Онлайн-комната (WebSocket) -->
+    <div id="online-modal" class="result-modal meta-modal hidden">
+      <div class="result-card meta-card">
+        <div class="modal-head">
+          <h2>🌐 Онлайн-комната</h2>
+          <button id="btn-close-online" class="icon-btn" type="button">✕</button>
+        </div>
+        <div class="online-form">
+          <button id="btn-online-quick" class="act-btn primary online-big" type="button">⚡ Найти матч</button>
+          <button id="btn-online-create" class="act-btn online-big" type="button">➕ Создать комнату</button>
+          <p id="online-status" class="shop-msg" style="text-align:left;">Не подключено</p>
+          <div id="online-roster" class="online-roster"></div>
+          <button id="btn-online-rejoin" class="act-btn primary online-big hidden" type="button">🔄 Вернуться за стол</button>
+          <div class="result-actions">
+            <button id="btn-copy-invite" class="act-btn hidden" type="button">📋 Пригласить</button>
+            <button id="btn-online-start" class="act-btn primary hidden" type="button" disabled>▶ Начать матч</button>
+            <button id="btn-online-disconnect" class="act-btn danger hidden" type="button" disabled>Выйти</button>
+          </div>
+          <details id="online-join-box">
+            <summary class="online-label">Есть код комнаты?</summary>
+            <div class="profile-nick-row">
+              <input id="online-code" class="nick-input" type="text" maxlength="10" placeholder="TRM-XXXXX" />
+              <button id="btn-online-connect" class="act-btn" type="button">Войти</button>
+            </div>
+          </details>
+          <details>
+            <summary class="online-label">Адрес сервера</summary>
+            <input id="online-url" class="nick-input" type="text" value="ws://localhost:8080" placeholder="wss://your-server.example" />
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <!-- Экран конца партии -->
+    <div id="result-modal" class="result-modal hidden">
+      <div class="result-card">
+        <h2 id="result-title">ПОБЕДА!</h2>
+        <p id="result-subtitle"></p>
+        <div id="result-reward" class="result-reward hidden"></div>
+        <div class="result-actions">
+          <button id="btn-rematch" class="act-btn primary" type="button">Реванш</button>
+          <button id="btn-result-duel" class="act-btn" type="button">⚡ Ещё Дуэль</button>
+          <button id="btn-share-result" class="act-btn" type="button">📋 Поделиться</button>
+          <button id="btn-result-menu" class="act-btn" type="button">В меню</button>
+        </div>
+      </div>
+    </div>
+    <!-- Заставка поворота экрана на телефоне (как в Liar's Bar) -->
+    <div id="rotate-overlay" class="rotate-overlay" aria-live="polite">
+      <div class="rotate-card">
+        <div class="rotate-phone" aria-hidden="true"></div>
+        <h2>Поверни телефон горизонтально</h2>
+        <p>«Тормоз 52» рассчитан на широкий стол — как в Liar’s Bar.</p>
+        <button id="btn-force-landscape" class="act-btn primary" type="button">Открыть на весь экран</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

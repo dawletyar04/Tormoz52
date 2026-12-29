@@ -1,0 +1,16 @@
+{
+  "name": "tormoz52-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebSocket-сервер для онлайн-матчей Тормоз 52",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
